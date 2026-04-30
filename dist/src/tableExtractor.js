@@ -31,6 +31,8 @@
       .replace(/[ \t]*\n[ \t]*/g, "\n")
       .replace(/\n[ \t\n]*\n/g, "\n")
       .replace(/[ \t]*->[ \t]*/g, " -> ")
+      .replace(/[ \t]*<-[ \t]*/g, " <- ")
+      .replace(/[ \t]*<->[ \t]*/g, " <-> ")
       .trim();
   }
 
@@ -113,6 +115,8 @@
   function looksLikeDisclosureText(text) {
     var s = normalizeText(text).toLowerCase();
     if (!s) return false;
+    s = s.replace(/^【|】$/g, "").replace(/^\[|\]$/g, "").trim();
+    if (/^(?:\.{3}|…)\s*(?:展开|更多|详情|查看更多|show more|more|details|detail|expand)$/i.test(s)) return true;
     if (/^(查看)?更多(?:\(\d+\))?$/.test(s)) return true;
     if (/^查看更多(?:\(\d+\))?$/.test(s)) return true;
     if (/^(详情|展开|收起|展开详情|查看详情|显示更多|隐藏|show more|more|details|detail|expand|collapse)$/i.test(s)) {
@@ -142,6 +146,16 @@
     return isControl && looksLikeDisclosureText(text);
   }
 
+  function sanitizeTextNodeForExport(text) {
+    var s = String(text == null ? "" : text);
+    if (!s) return "";
+    if (/^\s+$/.test(s)) return " ";
+    if (looksLikeDisclosureText(s)) return "";
+    return s
+      .replace(/(?:【|\[)?(?:\.{3}|…)\s*(?:展开|更多|详情|查看更多|show more|more|details|detail|expand)(?:】|\])?/gi, "")
+      .replace(/[ \t]{2,}/g, " ");
+  }
+
   function isHiddenFromExport(el) {
     if (!el || !el.getAttribute) return false;
     var tag = safeTagName(el);
@@ -161,10 +175,9 @@
     return false;
   }
 
-  function looksLikeVisualConnector(el) {
-    if (!el) return false;
-    var tag = safeTagName(el);
-    var marker = (
+  function markerText(el) {
+    if (!el) return "";
+    return (
       safeClassName(el) +
       " " +
       safeAttr(el, "aria-label") +
@@ -173,17 +186,69 @@
       " " +
       safeAttr(el, "data-role") +
       " " +
-      safeAttr(el, "data-type")
+      safeAttr(el, "data-type") +
+      " " +
+      safeAttr(el, "data-direction") +
+      " " +
+      safeAttr(el, "direction")
     ).toLowerCase();
-    if (/(arrow|line|edge|connector|connect|relation|path|flow|link-line|linkline)/.test(marker)) {
-      return !elementTextForDecision(el);
+  }
+
+  function connectorDirectionFromText(text) {
+    var marker = String(text || "").toLowerCase();
+    if (/(both|bidirectional|double|two-way|twoway|双向|左右|双箭头)/.test(marker)) return "both";
+    if (/(left|reverse|backward|prev|previous|start|向左|左箭头|反向)/.test(marker)) return "left";
+    if (/(right|forward|next|end|向右|右箭头|正向)/.test(marker)) return "right";
+    return "";
+  }
+
+  function svgConnectorDirection(el) {
+    if (!el || safeTagName(el) !== "svg") return "";
+    try {
+      if (safeAttr(el, "marker-start") || (el.querySelector && el.querySelector("[marker-start]"))) return "left";
+      if (safeAttr(el, "marker-end") || (el.querySelector && el.querySelector("[marker-end]"))) return "right";
+      var line = el.querySelector && el.querySelector("line");
+      if (line) {
+        var x1 = parseFloat(safeAttr(line, "x1"));
+        var x2 = parseFloat(safeAttr(line, "x2"));
+        if (isFinite(x1) && isFinite(x2) && x1 !== x2) return x2 < x1 ? "left" : "right";
+      }
+      var poly = el.querySelector && el.querySelector("polyline, polygon");
+      var points = poly && safeAttr(poly, "points");
+      if (points) {
+        var nums = points.match(/-?\d+(?:\.\d+)?/g) || [];
+        if (nums.length >= 4) {
+          var firstX = parseFloat(nums[0]);
+          var lastX = parseFloat(nums[nums.length - 2]);
+          if (isFinite(firstX) && isFinite(lastX) && firstX !== lastX) return lastX < firstX ? "left" : "right";
+        }
+      }
+    } catch (_) {}
+    return "";
+  }
+
+  function connectorToken(el) {
+    if (!el) return "";
+    var tag = safeTagName(el);
+    var marker = markerText(el);
+    var isConnector = /(arrow|line|edge|connector|connect|relation|path|flow|link-line|linkline|箭头|连线|连接线|关系线)/.test(marker);
+    if (isConnector && !elementTextForDecision(el)) {
+      var dir = connectorDirectionFromText(marker) || svgConnectorDirection(el) || "right";
+      if (dir === "left") return " <- ";
+      if (dir === "both") return " <-> ";
+      return " -> ";
     }
     if (tag === "svg") {
       try {
-        if (el.querySelector && el.querySelector("line, polyline, marker")) return true;
+        if (el.querySelector && el.querySelector("line, polyline, marker")) {
+          var svgDir = connectorDirectionFromText(marker) || svgConnectorDirection(el) || "right";
+          if (svgDir === "left") return " <- ";
+          if (svgDir === "both") return " <-> ";
+          return " -> ";
+        }
       } catch (_) {}
     }
-    return false;
+    return "";
   }
 
   function fullTextAttribute(el) {
@@ -229,13 +294,13 @@
     function visit(node) {
       if (!node) return;
       if (node.nodeType === 3) {
-        var text = node.nodeValue || "";
-        push(/^\s+$/.test(text) ? " " : text);
+        push(sanitizeTextNodeForExport(node.nodeValue || ""));
         return;
       }
       if (node.nodeType !== 1) return;
-      if (looksLikeVisualConnector(node)) {
-        push(" -> ");
+      var connector = connectorToken(node);
+      if (connector) {
+        push(connector);
         return;
       }
       if (isHiddenFromExport(node)) return;

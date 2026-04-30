@@ -109,6 +109,48 @@ describe('Table Extractor - HTML table', () => {
     expect(res[0].rows[1][0]).toBe('中国建筑第五工程局有限公司 -> 浙江信达地产有限公司');
     expect(res[0].rows[1][1]).toBe('另一段完整备注');
   });
+
+  test('preserves connector direction and drops inline ellipsis disclosure prompts', () => {
+    const html = `
+      <table id="directional-cells">
+        <thead><tr><th>路径</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>
+              <span>公司A</span>
+              <span class="relation-arrow-right"></span>
+              <span>公司B</span>
+              <span class="relation-arrow-left"></span>
+              <span>公司C</span>
+              <span class="highlight">...展开</span>
+            </td>
+            <td>
+              <span title="完整说明文本包含所有内容">完整说明...</span>
+              <span class="highlight">【...展开】</span>
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <span>公司X</span>
+              <svg aria-hidden="true" class="relation-svg" width="20" height="6">
+                <line x1="20" y1="3" x2="0" y2="3"></line>
+              </svg>
+              <span>公司Y</span>
+            </td>
+            <td data-full-text="第二条完整说明">第二条...</td>
+          </tr>
+        </tbody>
+      </table>`;
+    const dom = new JSDOM(html);
+    const res = tableExtractor.extractAllTables(dom.window.document);
+
+    expect(res[0].rows[0][0]).toBe('公司A -> 公司B <- 公司C');
+    expect(res[0].rows[0][0]).not.toContain('展开');
+    expect(res[0].rows[0][1]).toBe('完整说明文本包含所有内容');
+    expect(res[0].rows[0][1]).not.toContain('展开');
+    expect(res[0].rows[1][0]).toBe('公司X <- 公司Y');
+    expect(res[0].rows[1][1]).toBe('第二条完整说明');
+  });
 });
 
 describe('Table Extractor - ARIA grid', () => {

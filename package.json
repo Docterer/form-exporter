@@ -1,0 +1,21 @@
+{
+  "name": "form-exporter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chrome extension to export form data to Excel",
+  "scripts": {
+    "icons": "node scripts/generate-icons.js",
+    "build": "node scripts/build.js",
+    "postbuild": "npm run zip",
+    "zip": "node scripts/zip-extension.js",
+    "bundle": "npm run icons && npm run build",
+    "test": "jest --runInBand"
+  },
+  "devDependencies": {
+    "archiver": "^7.0.0",
+    "jest": "^29.7.0",
+    "jsdom": "^24.0.0",
+    "jest-environment-jsdom": "^29.7.0",
+    "sharp": "^0.33.5"
+  }
+}

@@ -1,0 +1,29 @@
+
+> form-exporter@1.0.0 test
+> jest --runInBand --coverage --collectCoverageFrom=src/**/*.js
+
+PASS tests/scrollable-tables.test.js
+PASS tests/extractor.test.js
+PASS tests/tableExtractor.test.js
+PASS tests/integration.test.js
+-------------------|---------|----------|---------|---------|-------------------------------------------------------------------------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s                                                                   
+-------------------|---------|----------|---------|---------|-------------------------------------------------------------------------------------
+All files          |   51.05 |     36.5 |   50.74 |   53.36 |                                                                                     
+ background.js     |       0 |      100 |     100 |       0 | 2                                                                                   
+ content.js        |       0 |        0 |       0 |       0 | 2-32                                                                                
+ extractor.js      |      75 |    49.01 |   88.88 |   80.88 | 6,23-32,40,73-74                                                                    
+ popup.js          |       0 |        0 |       0 |       0 | 2-95                                                                                
+ tableExtractor.js |   62.16 |     39.5 |   66.66 |   64.25 | 6,21,33-37,63,78-79,112-117,163-170,216,238,256,258,303,337,358,360,388,394,407-512 
+-------------------|---------|----------|---------|---------|-------------------------------------------------------------------------------------
+
+Test Suites: 4 passed, 4 total
+Tests:       11 passed, 11 total
+Snapshots:   0 total
+Time:        1.355 s
+Ran all test suites.
+npm notice
+npm notice New minor version of npm available! 11.5.2 -> 11.6.2
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v11.6.2
+npm notice To update run: npm install -g npm@11.6.2
+npm notice

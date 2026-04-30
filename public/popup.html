@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      width: 320px;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .title {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      color: #2d3748;
+      text-align: center;
+    }
+
+    .form-count {
+      color: #4a5568;
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 10px;
+      background-color: #4299e1;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s;
+      margin-bottom: 8px;
+    }
+
+    .btn:hover {
+      background-color: #3182ce;
+    }
+
+    .btn:disabled {
+      background-color: #a0aec0;
+      cursor: not-allowed;
+    }
+
+    .btn-warning {
+      background-color: #ed8936;
+    }
+
+    .btn-warning:hover {
+      background-color: #dd6b20;
+    }
+
+    .status {
+      margin-top: 12px;
+      font-size: 13px;
+      text-align: center;
+      color: #718096;
+    }
+
+    .divider {
+      border-top: 1px solid #e2e8f0;
+      margin: 16px 0;
+    }
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #2d3748;
+      margin-bottom: 8px;
+    }
+
+    .progress-info {
+      font-size: 13px;
+      color: #4a5568;
+      margin: 8px 0;
+      padding: 8px;
+      background-color: #edf2f7;
+      border-radius: 4px;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+  <title>表单数据导出Excel</title>
+  <script src="xlsx.full.min.js"></script>
+</head>
+
+<body>
+  <div class="title">表格数据导出</div>
+
+  <!-- 常规导出区域 -->
+  <div id="normalSection">
+    <div class="form-count" id="tableCount">正在检测表格...</div>
+    <div style="margin-bottom:12px;">
+      <label for="format" style="font-size:13px;color:#4a5568;margin-right:8px;">导出格式</label>
+      <select id="format" style="padding:6px;border-radius:6px;border:1px solid #cbd5e0;">
+        <option value="excel">Excel</option>
+        <option value="csv">CSV</option>
+        <option value="json">JSON</option>
+      </select>
+    </div>
+    <div style="margin-bottom:12px;display:flex;align-items:center;gap:8px;color:#4a5568;font-size:13px;">
+      <input type="checkbox" id="debugToggle" />
+      <label for="debugToggle">Debug（打印提取/导出日志，便于定位导出为空）</label>
+    </div>
+    <button class="btn" id="exportBtn" disabled>导出当前页</button>
+    <button class="btn" id="exportAllBtn" disabled>导出全部表格（多 Sheet）</button>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- 自动翻页区域 -->
+  <div id="autoPaginationSection">
+    <div class="section-title">自动翻页收集所有数据</div>
+    <button class="btn" id="autoPaginationBtn">🚀 开始自动翻页</button>
+    <button class="btn btn-warning hidden" id="stopPaginationBtn">⏹ 停止翻页</button>
+    <div class="progress-info hidden" id="progressInfo">
+      <div>当前页：<span id="currentPage">1</span></div>
+      <div>已收集：<span id="collectedRows">0</span> 行数据</div>
+    </div>
+  </div>
+
+  <div class="status" id="status"></div>
+  <script src="src/popup.js"></script>
+</body>
+
+</html>

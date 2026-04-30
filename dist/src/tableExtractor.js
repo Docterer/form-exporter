@@ -24,6 +24,16 @@
     return String(t == null ? "" : t).replace(/\s+/g, " ").trim();
   }
 
+  function normalizeExportText(t) {
+    return String(t == null ? "" : t)
+      .replace(/\r\n?/g, "\n")
+      .replace(/[ \t\f\v]+/g, " ")
+      .replace(/[ \t]*\n[ \t]*/g, "\n")
+      .replace(/\n[ \t\n]*\n/g, "\n")
+      .replace(/[ \t]*->[ \t]*/g, " -> ")
+      .trim();
+  }
+
   function firstMatch(root, selectors) {
     if (!root || !root.querySelector || !selectors) return null;
     for (var i = 0; i < selectors.length; i++) {
@@ -64,6 +74,193 @@
       if (hasClass(el, classNames[i])) return true;
     }
     return false;
+  }
+
+  function safeAttr(el, name) {
+    try {
+      return (el && el.getAttribute && el.getAttribute(name)) || "";
+    } catch (_) {}
+    return "";
+  }
+
+  function safeTagName(el) {
+    return String((el && el.tagName) || "").toLowerCase();
+  }
+
+  function isBlockLikeElement(el) {
+    var tag = safeTagName(el);
+    return (
+      tag === "div" ||
+      tag === "p" ||
+      tag === "section" ||
+      tag === "article" ||
+      tag === "header" ||
+      tag === "footer" ||
+      tag === "main" ||
+      tag === "aside" ||
+      tag === "ul" ||
+      tag === "ol" ||
+      tag === "li" ||
+      tag === "tr" ||
+      tag === "table"
+    );
+  }
+
+  function elementTextForDecision(el) {
+    return normalizeText((el && el.textContent) || "");
+  }
+
+  function looksLikeDisclosureText(text) {
+    var s = normalizeText(text).toLowerCase();
+    if (!s) return false;
+    if (/^(查看)?更多(?:\(\d+\))?$/.test(s)) return true;
+    if (/^查看更多(?:\(\d+\))?$/.test(s)) return true;
+    if (/^(详情|展开|收起|展开详情|查看详情|显示更多|隐藏|show more|more|details|detail|expand|collapse)$/i.test(s)) {
+      return true;
+    }
+    return false;
+  }
+
+  function isInteractiveDisclosure(el) {
+    if (!el || !el.getAttribute) return false;
+    var tag = safeTagName(el);
+    var role = safeAttr(el, "role").toLowerCase();
+    var cls = safeClassName(el).toLowerCase();
+    var text = elementTextForDecision(el);
+    var isControl =
+      tag === "button" ||
+      role === "button" ||
+      role === "switch" ||
+      role === "tab" ||
+      cls.indexOf("button") >= 0 ||
+      cls.indexOf("btn") >= 0 ||
+      cls.indexOf("toggle") >= 0 ||
+      cls.indexOf("expand") >= 0 ||
+      cls.indexOf("collapse") >= 0 ||
+      cls.indexOf("more") >= 0 ||
+      safeAttr(el, "aria-expanded") !== "";
+    return isControl && looksLikeDisclosureText(text);
+  }
+
+  function isHiddenFromExport(el) {
+    if (!el || !el.getAttribute) return false;
+    var tag = safeTagName(el);
+    if (tag === "script" || tag === "style" || tag === "template" || tag === "noscript") {
+      return true;
+    }
+    if (safeAttr(el, "hidden") !== "") return true;
+    if (safeAttr(el, "aria-hidden") === "true") return true;
+    if (tag === "input" && String(safeAttr(el, "type")).toLowerCase() === "hidden") return true;
+    var style = String(safeAttr(el, "style") || "").toLowerCase();
+    if (/(^|;)\s*display\s*:\s*none\b/.test(style)) return true;
+    if (/(^|;)\s*visibility\s*:\s*hidden\b/.test(style)) return true;
+    if (/(^|;)\s*opacity\s*:\s*0\b/.test(style)) return true;
+    var cls = safeClassName(el).toLowerCase();
+    if (/(^|\s)(hidden|sr-only|visually-hidden)(\s|$)/.test(cls)) return true;
+    if (isInteractiveDisclosure(el)) return true;
+    return false;
+  }
+
+  function looksLikeVisualConnector(el) {
+    if (!el) return false;
+    var tag = safeTagName(el);
+    var marker = (
+      safeClassName(el) +
+      " " +
+      safeAttr(el, "aria-label") +
+      " " +
+      safeAttr(el, "title") +
+      " " +
+      safeAttr(el, "data-role") +
+      " " +
+      safeAttr(el, "data-type")
+    ).toLowerCase();
+    if (/(arrow|line|edge|connector|connect|relation|path|flow|link-line|linkline)/.test(marker)) {
+      return !elementTextForDecision(el);
+    }
+    if (tag === "svg") {
+      try {
+        if (el.querySelector && el.querySelector("line, polyline, marker")) return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  function fullTextAttribute(el) {
+    if (!el || !el.getAttribute) return "";
+    var attrs = [
+      "data-full-text",
+      "data-original-title",
+      "data-title",
+      "data-content",
+      "title",
+      "aria-label"
+    ];
+    for (var i = 0; i < attrs.length; i++) {
+      var value = normalizeText(safeAttr(el, attrs[i]));
+      if (value && !looksLikeDisclosureText(value)) return value;
+    }
+    return "";
+  }
+
+  function shouldUseFullTextAttribute(el, visibleText, fullText) {
+    if (!fullText) return false;
+    if (!visibleText) return true;
+    if (fullText === visibleText) return false;
+    if (visibleText.indexOf("...") >= 0 || visibleText.indexOf("…") >= 0) return true;
+    if (fullText.indexOf(visibleText) >= 0 && fullText.length > visibleText.length + 4) return true;
+    return false;
+  }
+
+  function extractCellText(cell) {
+    var tokens = [];
+
+    function push(token) {
+      if (token == null) return;
+      var s = String(token);
+      if (!s) return;
+      tokens.push(s);
+    }
+
+    function pushBoundary() {
+      if (tokens.length && tokens[tokens.length - 1] !== "\n") push("\n");
+    }
+
+    function visit(node) {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        var text = node.nodeValue || "";
+        push(/^\s+$/.test(text) ? " " : text);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (looksLikeVisualConnector(node)) {
+        push(" -> ");
+        return;
+      }
+      if (isHiddenFromExport(node)) return;
+
+      var tag = safeTagName(node);
+      if (tag === "br") {
+        pushBoundary();
+        return;
+      }
+
+      var directText = elementTextForDecision(node);
+      var fullText = fullTextAttribute(node);
+      if (shouldUseFullTextAttribute(node, directText, fullText)) {
+        push(fullText);
+        return;
+      }
+
+      var isBlock = isBlockLikeElement(node);
+      if (isBlock) pushBoundary();
+      Array.prototype.forEach.call(node.childNodes || [], visit);
+      if (isBlock) pushBoundary();
+    }
+
+    visit(cell);
+    return normalizeExportText(tokens.join(""));
   }
 
   function isInsideClass(el, classNames, stopAt) {
@@ -277,7 +474,7 @@
   }
 
   function inferType(val) {
-    var s = normalizeText(val);
+    var s = normalizeExportText(val);
     if (s === "") return "";
     // Only convert to Number when the round-trip is lossless. This preserves
     // leading zeros ("007", "01" — IDs / zip codes / order numbers) and very
@@ -441,7 +638,7 @@
   }
 
   function getTableCellText(cell) {
-    return normalizeText((cell && cell.textContent) || "");
+    return extractCellText(cell);
   }
 
   function expandColspanCells(cellEls, textFn) {
@@ -956,7 +1153,7 @@
       if (headersEls.length) {
         headerCellEls = Array.prototype.slice.call(headersEls || []);
         headers = Array.prototype.map.call(headerCellEls, function (h) {
-          return normalizeText(h.textContent || "");
+          return extractCellText(h);
         });
       } else {
         var firstRow = grid.querySelector('[role="row"]');
@@ -967,7 +1164,7 @@
             ) || []
           );
           headers = Array.prototype.map.call(headerCellEls, function (c) {
-            return normalizeText(c.textContent || "");
+            return extractCellText(c);
           });
         }
       }
@@ -982,7 +1179,7 @@
         );
         if (rawCellMatrix.length < 5) rawCellMatrix.push(cellEls);
         var cells = Array.prototype.map.call(cellEls, function (cell) {
-          return inferType(cell.textContent || "");
+          return inferType(extractCellText(cell));
         });
         if (cells.length) rows.push(cells);
       });
@@ -1022,7 +1219,7 @@
       ".e-headertext",
       ".tabulator-col-title"
     ]);
-    return normalizeText((content ? content.textContent : cell.textContent) || "");
+    return extractCellText(content || cell);
   }
 
   function uniqueRowsByElement(rows) {
@@ -1298,7 +1495,7 @@
       }
       headerCellEls = Array.prototype.slice.call(headerCells || []);
       headers = headerCellEls.map(function (h) {
-        return normalizeText(h.textContent || "");
+        return extractCellText(h);
       });
     }
 
@@ -1344,7 +1541,7 @@
         var cellArr = Array.prototype.slice.call(cellEls || []);
         if (rawCellMatrix.length < 5) rawCellMatrix.push(cellArr);
         var cells = cellArr.map(function (cell) {
-          return inferType((cell.textContent || "").trim());
+          return inferType(extractCellText(cell));
         });
         // 对齐列数
         if (headers.length && cells.length) {
@@ -1426,7 +1623,7 @@
       );
       headers = headerThEls.map(function (th) {
         var cell = th.querySelector && th.querySelector(".cell");
-        return normalizeText((cell ? cell.textContent : th.textContent) || "");
+        return extractCellText(cell || th);
       });
       dbg("[Element UI] headers(th):", headers);
     } else {
@@ -1482,7 +1679,7 @@
 
         var cells = tdArr.map(function (td) {
           var c = td.querySelector && td.querySelector(".cell");
-          return inferType(((c ? c.textContent : td.textContent) || "").trim());
+          return inferType(extractCellText(c || td));
         });
 
         // 对齐列数
@@ -1590,7 +1787,7 @@
       if (headersEls.length) {
         headerCellEls2 = Array.prototype.slice.call(headersEls || []);
         headers2 = Array.prototype.map.call(headerCellEls2, function (h) {
-          return normalizeText(h.textContent || "");
+          return extractCellText(h);
         });
       } else {
         var firstRow2 = el.querySelector('[role="row"]');
@@ -1602,7 +1799,7 @@
           );
         if (headerCellEls2.length) {
           headers2 = Array.prototype.map.call(headerCellEls2, function (c) {
-            return normalizeText(c.textContent || "");
+            return extractCellText(c);
           });
         }
       }
@@ -1616,7 +1813,7 @@
         );
         if (rawCellMatrix2.length < 5) rawCellMatrix2.push(cellEls2);
         var cells = Array.prototype.map.call(cellEls2, function (cell) {
-          return inferType(cell.textContent || "");
+          return inferType(extractCellText(cell));
         });
         if (headers2.length) {
           if (cells.length > headers2.length)

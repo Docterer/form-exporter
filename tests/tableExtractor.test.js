@@ -63,6 +63,52 @@ describe('Table Extractor - HTML table', () => {
     expect(tableExtractor.isValidDataTable(table)).toBe(false);
     expect(tableExtractor.extractHtmlTables(dom.window.document)).toEqual([]);
   });
+
+  test('exports cell content without disclosure controls and preserves visual relation connectors', () => {
+    const html = `
+      <table id="visual-cells">
+        <thead><tr><th>关联路径详情</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>
+              <div class="relation-card">
+                <span>中国建筑第五工程局有限公司</span>
+                <span class="relation-line" aria-hidden="true"></span>
+                <span>控制关系</span>
+                <svg aria-hidden="true" width="20" height="6"><line x1="0" y1="3" x2="20" y2="3"></line></svg>
+                <span>中国投资有限责任公司</span>
+                <button type="button" aria-expanded="false">查看更多(0)</button>
+              </div>
+              <div>中交宏禹（湖南）水利工程有限公司</div>
+            </td>
+            <td>
+              <span title="这是一段完整的很长备注内容">这是一段完整的...</span>
+              <button type="button">展开</button>
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <span>中国建筑第五工程局有限公司</span>
+              <span class="connector-arrow"></span>
+              <span>浙江信达地产有限公司</span>
+            </td>
+            <td data-full-text="另一段完整备注">另一段...</td>
+          </tr>
+        </tbody>
+      </table>`;
+    const dom = new JSDOM(html);
+    const res = tableExtractor.extractAllTables(dom.window.document);
+
+    expect(res.length).toBe(1);
+    expect(res[0].rows[0][0]).toBe(
+      '中国建筑第五工程局有限公司 -> 控制关系 -> 中国投资有限责任公司\n中交宏禹（湖南）水利工程有限公司'
+    );
+    expect(res[0].rows[0][0]).not.toContain('查看更多');
+    expect(res[0].rows[0][1]).toBe('这是一段完整的很长备注内容');
+    expect(res[0].rows[0][1]).not.toContain('展开');
+    expect(res[0].rows[1][0]).toBe('中国建筑第五工程局有限公司 -> 浙江信达地产有限公司');
+    expect(res[0].rows[1][1]).toBe('另一段完整备注');
+  });
 });
 
 describe('Table Extractor - ARIA grid', () => {

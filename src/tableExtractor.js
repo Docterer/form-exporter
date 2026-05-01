@@ -1550,11 +1550,18 @@
     var headers = [];
     var headerCellEls = [];
     if (scrollableHeaderWrapper) {
-      // 避免重复：优先取 thead th
-      var headerCells =
-        scrollableHeaderWrapper.querySelectorAll("th") ||
-        scrollableHeaderWrapper.querySelectorAll(".ant-table-cell");
-      // 再兜底：整表查找 thead th（排除 fixed）
+      // For multi-level AntD headers use only the LAST <tr> in <thead> — that
+      // row contains the leaf-level <th> elements that align with body <td>s.
+      // Using all <th> from all header rows would inflate the column count and
+      // cause body rows to be padded with spurious empty trailing columns.
+      var theadEls = scrollableHeaderWrapper.querySelectorAll("thead");
+      var theadEl = theadEls && theadEls.length ? theadEls[0] : scrollableHeaderWrapper;
+      var headerTrs = theadEl.querySelectorAll("tr");
+      var leafHeaderTr = headerTrs.length ? headerTrs[headerTrs.length - 1] : null;
+      var headerCells = leafHeaderTr
+        ? leafHeaderTr.querySelectorAll("th, .ant-table-cell")
+        : (scrollableHeaderWrapper.querySelectorAll("th") ||
+           scrollableHeaderWrapper.querySelectorAll(".ant-table-cell"));
       if (!headerCells || !headerCells.length) {
         headerCells = container.querySelectorAll("thead th");
       }
@@ -1598,6 +1605,19 @@
       var bodyRows = scrollableBodyWrapper.querySelectorAll("tr");
       var rawCellMatrix = [];
       Array.prototype.forEach.call(bodyRows, function (tr) {
+        // Skip AntD artifact rows that must never appear as data:
+        //   ant-table-measure-row  — zero-width column-width measuring row
+        //   ant-table-placeholder  — empty-state "no data" row
+        // Also skip any <tr> that is inside <thead> (can happen in some fallback
+        // paths where scrollableBodyWrapper resolves to a container that also
+        // wraps the header).
+        if (tr.classList) {
+          if (tr.classList.contains("ant-table-measure-row")) return;
+          if (tr.classList.contains("ant-table-placeholder")) return;
+        }
+        try {
+          if (tr.closest && tr.closest("thead")) return;
+        } catch (_) {}
         // 避免重复：优先取 td
         var cellEls = tr.querySelectorAll("td");
         if (!cellEls || !cellEls.length) {
@@ -1683,9 +1703,19 @@
     var headers = [];
     var headerThEls = [];
     if (mainHeaderWrapper) {
-      headerThEls = Array.prototype.slice.call(
+      var allThEls = Array.prototype.slice.call(
         mainHeaderWrapper.querySelectorAll("th") || []
       );
+      // For multi-level Element UI headers, the <thead> contains multiple <tr>s:
+      // group rows (th[colspan>1]) and the leaf row (th[colspan<=1]).
+      // Using all <th> would inflate the column count — body <td>s only align
+      // with leaf columns. Keep only leaf-level <th> (colspan absent or == 1).
+      headerThEls = allThEls.filter(function (th) {
+        var cs = parseInt(th.getAttribute("colspan") || "1", 10);
+        return cs <= 1;
+      });
+      // If all headers have colspan > 1 (unusual but safe to handle), fall back
+      if (!headerThEls.length) headerThEls = allThEls;
       headers = headerThEls.map(function (th) {
         var cell = th.querySelector && th.querySelector(".cell");
         return extractCellText(cell || th);

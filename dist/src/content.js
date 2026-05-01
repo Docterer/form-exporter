@@ -35,20 +35,18 @@
     if (!deepTables || !deepTables.length) return domTables || [];
     var byKey = {};
     (deepTables || []).forEach(function (t) {
-      byKey[tableKey(t)] = t;
+      var key = tableKey(t);
+      if (!byKey[key]) byKey[key] = [];
+      byKey[key].push(t);
     });
-    var used = {};
     var merged = (domTables || []).map(function (t) {
       var key = tableKey(t);
-      if (byKey[key]) {
-        used[key] = true;
-        return byKey[key];
-      }
+      var bucket = byKey[key];
+      if (bucket && bucket.length) return bucket.shift();
       return t;
     });
-    (deepTables || []).forEach(function (t) {
-      var key = tableKey(t);
-      if (!used[key]) merged.push(t);
+    Object.keys(byKey).forEach(function (key) {
+      byKey[key].forEach(function (t) { merged.push(t); });
     });
     return merged;
   }

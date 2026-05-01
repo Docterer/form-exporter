@@ -134,6 +134,12 @@ document.addEventListener("DOMContentLoaded", function () {
       tableCountEl.textContent = "检测到 " + tableData.length + " 个表格";
       exportBtn.disabled = false;
       if (exportAllBtn) exportAllBtn.disabled = false;
+      var hasViewportOnly = tableData.some(function (t) {
+        return t && t.dataCompleteness === "viewport-only";
+      });
+      if (hasViewportOnly && statusEl) {
+        statusEl.textContent = "⚠ 含虚拟滚动表格，导出数据可能不完整";
+      }
     }
   }
 

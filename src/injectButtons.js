@@ -46,7 +46,7 @@
   }
 
   function normalizeText(t) {
-    return (t || "").replace(/\s+/g, " ").trim();
+    return (t || "").replace(/[ \t\r]+/g, " ").trim();
   }
 
   function sanitizeRow(row) {

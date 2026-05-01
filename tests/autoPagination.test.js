@@ -183,6 +183,37 @@ describe("自动翻页功能 - 数据存储", () => {
     expect(localStorage.getItem("table_pagination_meta")).toBeNull();
   });
 
+  test("第二页与第一页尾部重叠的行被去重", () => {
+    setupDOM(`<ul class="ant-pagination"><li class="ant-pagination-item ant-pagination-item-active">1</li></ul>`);
+    global.self = window;
+    autoPagination.clearStoredData();
+
+    // Page 1: rows A, B, C
+    self.TableExtractor = {
+      extractAllTables: () => [{
+        id: "dedup_table",
+        headers: ["名称", "分数"],
+        rows: [["A", 1], ["B", 2], ["C", 3]],
+      }],
+    };
+    autoPagination.saveTableData(true);
+
+    // Page 2: rows C, D, E — "C" overlaps with last row of page 1
+    self.TableExtractor = {
+      extractAllTables: () => [{
+        id: "dedup_table",
+        headers: [],
+        rows: [["C", 3], ["D", 4], ["E", 5]],
+      }],
+    };
+    autoPagination.saveTableData(false);
+
+    const data = autoPagination.getAllStoredData();
+    expect(data.length).toBe(1);
+    // Overlap row "C" should be removed; total should be 5 unique rows
+    expect(data[0].rows).toEqual([["A", 1], ["B", 2], ["C", 3], ["D", 4], ["E", 5]]);
+  });
+
   test("存储内容损坏时不会阻断本次保存或读取", () => {
     setupDOM(`
       <ul class="ant-pagination">

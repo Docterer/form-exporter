@@ -4,7 +4,7 @@
   var RESPONSE_EVENT = "__FORM_EXPORTER_DEEP_EXTRACT_RESPONSE__";
 
   function normalizeText(v) {
-    return String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+    return String(v == null ? "" : v).replace(/[ \t\r]+/g, " ").trim();
   }
 
   function getByPath(obj, path) {
@@ -78,7 +78,9 @@
     return v;
   }
 
-  function toTable(container, framework, sourceType, records, columns) {
+  // nodeIdx: per-selector DOM position for anonymous-table IDs (see mergeDeepTables).
+  // completeness: "page-api" (full data) or "viewport-only" (virtual-scroll limited).
+  function toTable(container, framework, sourceType, records, columns, nodeIdx, completeness) {
     records = arrayFromMaybe(records);
     columns = arrayFromMaybe(columns).map(normalizeColumn);
     if (!records.length) return null;
@@ -96,15 +98,20 @@
         return valueFromRecord(record, col.field);
       });
     });
+    // Use the container's HTML id when present; otherwise fall back to a
+    // deterministic per-selector index (e.g. "ag-grid_0", "ag-grid_1").
+    // Using plain sourceType as a fallback caused all anonymous tables of the
+    // same framework to share the same id, losing tables in mergeDeepTables.
+    var id = container.id || (sourceType + "_" + (nodeIdx != null ? nodeIdx : 0));
     return {
-      id: container.id || sourceType,
+      id: id,
       title: container.id || framework,
       sourceType: sourceType,
       framework: framework,
       headers: visible.map(function (col) { return col.title; }),
       rows: rows,
       deepExtracted: true,
-      dataCompleteness: "page-api",
+      dataCompleteness: completeness || "page-api",
       hiddenColumns: columns.filter(function (col) { return col.visible === false; }).map(function (col) { return col.title; })
     };
   }
@@ -164,7 +171,24 @@
       framework: "ag-grid",
       sourceType: "ag-grid",
       instance: function (el) { return el.__agGridApi || byGlobal(["__AG_GRID_API__", "__FORM_EXPORTER_AG_GRID_API__"]); },
-      records: ["getRenderedNodes", "rowModel.rowsToDisplay"],
+      extractRecords: function (instance) {
+        if (typeof instance.forEachNode === "function") {
+          var all = [];
+          try {
+            instance.forEachNode(function (node) {
+              if (node && node.data != null) all.push(node.data);
+            });
+            if (all.length) return { rows: all, completeness: "page-api" };
+          } catch (_) {}
+        }
+        var nodes = firstValue(instance, ["getRenderedNodes", "rowModel.rowsToDisplay"]);
+        var partial = [];
+        nodes.forEach(function (node) {
+          if (node && node.data != null) partial.push(node.data);
+          else if (node && typeof node === "object") partial.push(node);
+        });
+        return { rows: partial, completeness: partial.length ? "viewport-only" : "page-api" };
+      },
       columns: ["columnModel.displayedColumns", "getColumns"]
     }
   ];
@@ -185,12 +209,20 @@
       try {
         nodes = Array.prototype.slice.call(document.querySelectorAll(adapter.selector));
       } catch (_) {}
-      nodes.forEach(function (el) {
+      nodes.forEach(function (el, nodeIdx) {
         var instance = adapter.instance(el);
         if (!instance) return;
-        var records = firstValue(instance, adapter.records);
+        var records, completeness;
+        if (typeof adapter.extractRecords === "function") {
+          var result = adapter.extractRecords(instance);
+          records = result.rows;
+          completeness = result.completeness;
+        } else {
+          records = firstValue(instance, adapter.records);
+          completeness = "page-api";
+        }
         var columns = firstValue(instance, adapter.columns);
-        var table = toTable(el, adapter.framework, adapter.sourceType, records, columns);
+        var table = toTable(el, adapter.framework, adapter.sourceType, records, columns, nodeIdx, completeness);
         if (table) out.push(table);
       });
     });
